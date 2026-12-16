@@ -373,13 +373,12 @@ contract VaultLineTest is Test {
 
         vault.cancelGoal();
         uint256 userBalanceAfterCancel = vault.userBalance(user);
-        
+
         assertEq(userBalanceAfterCancel, 20 ether);
         assertEq(vault.getGoal().name, "");
         assertEq(vault.getGoal().targetAmount, 0);
         assertEq(vault.getGoal().savedAmount, 0);
         assert(vault.getGoal().isActive != true);
-        
 
         vm.stopPrank();
     }
