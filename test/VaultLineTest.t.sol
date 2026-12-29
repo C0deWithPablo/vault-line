@@ -5,6 +5,8 @@ pragma solidity 0.8.33;
 import "forge-std/Test.sol";
 import "../src/VaultLine.sol";
 
+/// @title VaultLine tests
+/// @dev Exercises balance operations, ownership restrictions, and savings goals.
 contract VaultLineTest is Test {
     VaultLine public vault;
 
@@ -13,14 +15,17 @@ contract VaultLineTest is Test {
 
     address public user = vm.addr(2);
 
+    /// @dev Deploys a fresh vault with the configured owner and maximum for each test.
     function setUp() public {
         vault = new VaultLine(maxBalance, admin);
     }
 
+    /// @dev Checks that the deployed vault has a nonzero address.
     function testVaultLineSuccessfullyDeployed() public view {
         assert(address(vault) != address(0));
     }
 
+    /// @dev Checks that a non-owner cannot modify the maximum balance.
     function testOnlyAdminCanMofidyMaxBalance() public {
         vm.startPrank(user);
 
@@ -30,6 +35,7 @@ contract VaultLineTest is Test {
         vm.stopPrank();
     }
 
+    /// @dev Checks that the owner can update the maximum balance.
     function testModifyMaxBalanceOk() public {
         vm.startPrank(admin);
 
@@ -39,6 +45,7 @@ contract VaultLineTest is Test {
         assertEq(vault.maxBalance(), newMaxBalance);
     }
 
+    /// @dev Checks that a deposit increases the user's recorded balance.
     function testDespositEtherOk() public {
         vm.startPrank(user);
 
@@ -54,6 +61,7 @@ contract VaultLineTest is Test {
         vm.stopPrank();
     }
 
+    /// @dev Checks that a deposit exceeding the maximum balance reverts.
     function testMaxBalanceExceeded() public {
         vm.startPrank(user);
 
@@ -66,6 +74,7 @@ contract VaultLineTest is Test {
         vm.stopPrank();
     }
 
+    /// @dev Checks that withdrawing more than the available balance reverts.
     function testCannotWithdrawMoreThanBalance() public {
         vm.startPrank(user);
         vm.deal(user, 10 ether);
@@ -77,6 +86,7 @@ contract VaultLineTest is Test {
         vm.stopPrank();
     }
 
+    /// @dev Checks that a successful withdrawal reduces the user's recorded balance.
     function testWithdrawEtherOk() public {
         vm.startPrank(user);
 
@@ -99,6 +109,7 @@ contract VaultLineTest is Test {
         vm.stopPrank();
     }
 
+    /// @dev A mocked failed recipient call reverts the withdrawal and preserves the recorded balance.
     function testWithdrawRevertsWhenTransferFails() public {
         vm.startPrank(user);
         uint256 amount = 1 ether;
@@ -115,6 +126,8 @@ contract VaultLineTest is Test {
         assertEq(vault.userBalance(user), amount);
     }
 
+    /// @dev Fuzzes owner updates without asserting the resulting maximum.
+    /// @param newMaxBalance_ Candidate maximum in wei.
     function testFuzzingSetNewMaxBalanceCorrectly(uint256 newMaxBalance_) public {
         vm.startPrank(admin);
 
@@ -123,6 +136,7 @@ contract VaultLineTest is Test {
         vm.stopPrank();
     }
 
+    /// @dev Checks that creating a goal with an empty name reverts.
     function testCannotCreateGoalWithoutName() public {
         vm.startPrank(user);
 
@@ -132,6 +146,7 @@ contract VaultLineTest is Test {
         vm.stopPrank();
     }
 
+    /// @dev Checks that creating a goal with a zero target reverts.
     function testCreateGoalAmountMustBePositive() public {
         vm.startPrank(user);
 
@@ -141,6 +156,7 @@ contract VaultLineTest is Test {
         vm.stopPrank();
     }
 
+    /// @dev Checks that a user cannot create a second active goal.
     function testCreateGoalCannotBeActive() public {
         vm.startPrank(user);
 
@@ -151,6 +167,7 @@ contract VaultLineTest is Test {
         vm.stopPrank();
     }
 
+    /// @dev Checks the initial fields of a newly created goal.
     function testCreateGoalOk() public {
         vm.startPrank(user);
 
@@ -164,6 +181,7 @@ contract VaultLineTest is Test {
         vm.stopPrank();
     }
 
+    /// @dev Checks that allocating funds without an active goal reverts.
     function testCannotAddEtherGoNonActiveGoal() public {
         vm.startPrank(user);
 
@@ -173,6 +191,7 @@ contract VaultLineTest is Test {
         vm.stopPrank();
     }
 
+    /// @dev Checks that allocating a zero amount to a goal reverts.
     function testCannotAddNegativeAmountToGoal() public {
         vm.startPrank(user);
 
@@ -189,6 +208,7 @@ contract VaultLineTest is Test {
         vm.stopPrank();
     }
 
+    /// @dev Checks that allocating more than the available balance to a goal reverts.
     function testCannotMoreThanUserBalanceToGoal() public {
         vm.startPrank(user);
 
@@ -214,6 +234,7 @@ contract VaultLineTest is Test {
         vm.stopPrank();
     }
 
+    /// @dev Checks that allocating funds decreases available balance and increases goal savings.
     function testAddEtherToGoalOk() public {
         vm.startPrank(user);
 
@@ -243,6 +264,7 @@ contract VaultLineTest is Test {
         vm.stopPrank();
     }
 
+    /// @dev Checks that moving funds from a nonexistent goal reverts.
     function testCannotWithdrawEtherFromNonActiveGoal() public {
         vm.startPrank(user);
 
@@ -252,6 +274,7 @@ contract VaultLineTest is Test {
         vm.stopPrank();
     }
 
+    /// @dev Checks that moving a zero amount from a goal reverts.
     function testCannotWithdrawNegativeAmountFromGoal() public {
         vm.startPrank(user);
 
@@ -268,6 +291,7 @@ contract VaultLineTest is Test {
         vm.stopPrank();
     }
 
+    /// @dev Checks that moving more than the goal's saved amount reverts.
     function testCannotWithdrawMoreThanSavedAmount() public {
         vm.startPrank(user);
 
@@ -300,6 +324,7 @@ contract VaultLineTest is Test {
         vm.stopPrank();
     }
 
+    /// @dev Checks that moving funds from a goal restores the available balance.
     function testWithdrawEtherFromGoalOk() public {
         vm.startPrank(user);
 
@@ -336,6 +361,7 @@ contract VaultLineTest is Test {
         vm.stopPrank();
     }
 
+    /// @dev Checks that canceling a nonexistent goal reverts.
     function testCannotCancelNonActiveGoal() public {
         vm.startPrank(user);
 
@@ -345,6 +371,7 @@ contract VaultLineTest is Test {
         vm.stopPrank();
     }
 
+    /// @dev Checks that cancellation restores available funds and clears the goal.
     function testCancelGoalOk() public {
         vm.startPrank(user);
 
