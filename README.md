@@ -2,7 +2,7 @@
 
 **An on-chain Ether vault with personal savings goals.**
 
-VaultLine lets each address deposit and withdraw Ether, track an available balance, and allocate funds toward a named goal. Built with Solidity, Foundry, and OpenZeppelin, it demonstrates on-chain accounting, access control, and event-driven contract design.
+VaultLine lets each address deposit and withdraw Ether, track an available balance, and allocate funds toward a named goal. A React frontend connects a wallet to the Sepolia deployment. The project demonstrates on-chain accounting, access control, and event-driven contract design with Solidity, Foundry, OpenZeppelin, and ethers.
 
 **[Explore the deployed contract on Sepolia Etherscan](https://sepolia.etherscan.io/address/0x9C0d0E69870f6111CE57449da86fF8Cddf80411B#code)** · [View deployment transaction](https://sepolia.etherscan.io/tx/0x7c058043bc4a21526b99c660e60f1716ef794594eaea29a8f1d943bf576c169d)
 
@@ -32,12 +32,22 @@ All amounts are denominated in wei. `targetAmount` is an informational goal: the
 
 ```mermaid
 flowchart LR
-    U[Wallet / caller] -->|Transactions and reads| V[VaultLine contract]
-    O[Owner] -->|Change maximum| V
-    V -->|Records state and emits events| E[Ethereum network]
+    U[User] --> F[React frontend]
+    F -->|Request signatures| W[MetaMask]
+    F -->|Read state and logs| R[Wallet RPC provider]
+    W -->|Submit signed transactions| R
+    R --> V[VaultLine on Sepolia]
+    V --> E[State and event logs]
 ```
 
-The repository currently contains a smart contract, tests, and a deployment script. A frontend, backend, and indexer are possible future integrations, not implemented components.
+The frontend connects to the configured contract through the wallet's RPC provider and requests signatures from the wallet. A backend and an indexer are future integrations, not implemented components.
+
+## Repository structure
+
+- `src/VaultLine.sol` — vault and savings-goal contract.
+- `test/VaultLineTest.t.sol` — Foundry contract tests.
+- `script/DeployVaultLine.s.sol` — deployment script.
+- `frontend/` — React, ethers, and Vite application.
 
 ## Contract interface
 
@@ -59,13 +69,31 @@ The repository currently contains a smart contract, tests, and a deployment scri
 Prerequisites: Git, Foundry, and a Solidity 0.8.33 compiler available to Foundry.
 
 ```sh
-git clone --recurse-submodules https://github.com/C0deWithPablo/crypto-bank.git
-cd crypto-bank
+git clone --recurse-submodules https://github.com/C0deWithPablo/vault-line.git
+cd vault-line
 forge build
 forge test
 ```
 
 If the repository was cloned without submodules, run `git submodule update --init --recursive`. The GitHub Actions workflow runs formatting, build, and tests.
+
+### Frontend
+
+From `frontend`, install the dependencies and start Vite:
+
+```sh
+cd frontend
+npm install
+npm run dev
+```
+
+Connect MetaMask on Ethereum Sepolia. The frontend displays the available balance held in VaultLine, which is separate from the wallet balance, and allows one active savings goal per address. Transactions require wallet confirmation and Sepolia ETH for gas. The administration panel is shown only to the connected owner and includes changing the limit, transferring ownership, and irreversibly renouncing ownership.
+
+The activity panel retrieves the user's events and global administration events from up to the latest 5,000 blocks, not the entire history. It refreshes after confirmed transactions or on demand; RPC providers may limit event queries. Etherscan provides additional history.
+
+For a production build, run `npx vite build` inside `frontend`; Vite writes the static site to `frontend/dist`. A static hosting service can build with `frontend` as its root directory and `dist` as its output directory. The frontend has no `build` npm script currently.
+
+The contract address, Sepolia chain ID, deployment block, history window, and ABI are configured in `frontend/src/App.jsx`. They are public application configuration, not secrets. For another deployment, update the address, chain and deployment block as appropriate; never put private keys, seed phrases, or secret provider credentials in frontend code or public build variables.
 
 ## Deployment
 
@@ -92,6 +120,7 @@ Further useful scenarios include multiple users, the combined available-plus-goa
 - The owner can change the limit or renounce ownership. Lowering the limit below an existing balance prevents further deposits until the total is low enough; it does not automatically withdraw funds.
 - Withdrawals update accounting before calling the recipient and revert if the transfer fails. External calls still warrant adversarial testing and independent review.
 - Goal and deposit event fields are not indexed; efficient per-user history requires processing logs off-chain. Events are not a substitute for reading current state.
+- The frontend depends on the injected wallet and its RPC provider. Its recent-event view is limited and may fail if the provider restricts log queries.
 - Direct or forced Ether transfers may make the contract's Ether balance differ from the sum of recorded user balances.
 - One goal per address is supported; there is no yield, guaranteed target completion, or automatic withdrawal.
 
@@ -100,5 +129,5 @@ This is an educational project, not audited software. Do not rely on it for real
 ## Possible next steps
 
 1. Refine the intended savings-goal behavior and extend edge-case tests.
-2. Build a wallet-connected frontend using the contract ABI and deployment address.
+2. Expand frontend testing and transaction-history capabilities.
 3. Optionally add an event indexer and a read API for history; the blockchain remains the source of truth.
