@@ -13,11 +13,13 @@ contract VaultLine is Ownable {
     /// @param targetAmount Informational savings target in wei; it is not an enforced cap.
     /// @param savedAmount Amount allocated to the goal in wei.
     /// @param isActive Whether the goal is active.
+    /// @param unlockTime Earliest block timestamp at which funds can be moved out of the goal.
     struct Goal {
         string name;
         uint256 targetAmount;
         uint256 savedAmount;
         bool isActive;
+        uint256 unlockTime;
     }
 
     /// @notice Maximum combined available and goal balance per address, in wei.
@@ -32,12 +34,12 @@ contract VaultLine is Ownable {
     /// @notice Emitted when an address deposits Ether into its available balance.
     /// @param user_ Address credited by the deposit.
     /// @param amount_ Amount deposited in wei.
-    event EtherDeposited(address user_, uint256 amount_);
+    event EtherDeposited(address indexed user_, uint256 amount_);
 
     /// @notice Emitted after Ether is sent to a withdrawing address.
     /// @param user_ Address that withdrew Ether.
     /// @param amount_ Amount withdrawn in wei.
-    event EtherWithdrawn(address user_, uint256 amount_);
+    event EtherWithdrawn(address indexed user_, uint256 amount_);
 
     /// @notice Emitted when the owner changes the per-address maximum.
     /// @param newMaxBalance_ New maximum in wei.
@@ -47,24 +49,25 @@ contract VaultLine is Ownable {
     /// @param user_ Address that created the goal.
     /// @param name_ Name of the goal.
     /// @param amount_ Informational target in wei.
-    event GoalCreated(address user_, string name_, uint256 amount_);
+    /// @param unlockTime_ Earliest timestamp at which the goal can be withdrawn from or canceled.
+    event GoalCreated(address indexed user_, string name_, uint256 amount_, uint256 unlockTime_);
 
     /// @notice Emitted when an address allocates available balance to its goal.
     /// @param user_ Address that owns the goal.
     /// @param name_ Name of the goal.
     /// @param amount_ Amount allocated in wei.
-    event GoalDeposited(address user_, string name_, uint256 amount_);
+    event GoalDeposited(address indexed user_, string name_, uint256 amount_);
 
     /// @notice Emitted when an address moves goal funds back to available balance.
     /// @param user_ Address that owns the goal.
     /// @param name_ Name of the goal.
     /// @param amount_ Amount moved in wei.
-    event GoalWithdrawn(address user_, string name_, uint256 amount_);
+    event GoalWithdrawn(address indexed user_, string name_, uint256 amount_);
 
     /// @notice Emitted when an address cancels its goal.
     /// @param user_ Address that owned the goal.
     /// @param name_ Name of the canceled goal.
-    event GoalCanceled(address user_, string name_);
+    event GoalCanceled(address indexed user_, string name_);
 
     // Modifiers
     /// @dev Requires the caller's available balance, goal balance, and incoming value not to exceed the limit.
@@ -85,6 +88,7 @@ contract VaultLine is Ownable {
     /// @notice Deposits Ether into the caller's available balance.
     /// @dev Reverts if the combined balance and deposit exceed the maximum.
     function depositEther() external payable maxBalanceNotExceeded {
+        require(msg.value > 0, "Amount must be positive");
         userBalance[msg.sender] += msg.value;
         emit EtherDeposited(msg.sender, msg.value);
     }
@@ -93,6 +97,7 @@ contract VaultLine is Ownable {
     /// @dev Updates the balance before the external call and reverts if the call fails.
     /// @param amount_ Amount to withdraw in wei.
     function withdrawEther(uint256 amount_) external {
+        require(amount_ > 0, "Amount must be positive");
         require(amount_ <= userBalance[msg.sender], "Not enough ether");
         userBalance[msg.sender] -= amount_;
         (bool success,) = msg.sender.call{value: amount_}("");
@@ -114,20 +119,23 @@ contract VaultLine is Ownable {
     /// @dev The target is informational and does not limit the amount that can be saved.
     /// @param name_ Nonempty goal name.
     /// @param targetAmount_ Positive target amount in wei.
-    function createGoal(string memory name_, uint256 targetAmount_) external {
+    /// @param unlockTime_ Future timestamp after which savings can be withdrawn or the goal canceled.
+    function createGoal(string memory name_, uint256 targetAmount_, uint256 unlockTime_) external {
         require(bytes(name_).length > 0, "Goal must have a name");
         require(targetAmount_ > 0, "Target amount must be positive");
+        require(unlockTime_ > block.timestamp, "Unlock time must be in the future");
         require(userGoal[msg.sender].isActive != true, "Goal exists");
 
-        userGoal[msg.sender] = Goal(name_, targetAmount_, 0, true);
+        userGoal[msg.sender] = Goal(name_, targetAmount_, 0, true, unlockTime_);
 
-        emit GoalCreated(msg.sender, name_, targetAmount_);
+        emit GoalCreated(msg.sender, name_, targetAmount_, unlockTime_);
     }
 
-    /// @notice Returns the goal associated with the caller.
-    /// @return The caller's goal, or its default values when no goal is active.
-    function getGoal() external view returns (Goal memory) {
-        return userGoal[msg.sender];
+    /// @notice Returns the goal associated with an address.
+    /// @param user_ Address whose goal is requested.
+    /// @return The address's goal, or its default values when no goal is active.
+    function getGoal(address user_) external view returns (Goal memory) {
+        return userGoal[user_];
     }
 
     /// @notice Allocates part of the caller's available balance to their active goal.
@@ -149,6 +157,7 @@ contract VaultLine is Ownable {
     /// @param amount_ Positive amount to move in wei.
     function withdrawEtherFromGoal(uint256 amount_) external {
         require(userGoal[msg.sender].isActive, "Goal is not active");
+        require(block.timestamp >= userGoal[msg.sender].unlockTime, "Goal is locked");
         require(amount_ > 0, "Amount must be positive");
         require(amount_ <= userGoal[msg.sender].savedAmount, "Not enough saved amount");
 
@@ -161,6 +170,7 @@ contract VaultLine is Ownable {
     /// @notice Cancels the caller's active goal and returns its saved amount to available balance.
     function cancelGoal() external {
         require(userGoal[msg.sender].isActive, "Goal is not active");
+        require(block.timestamp >= userGoal[msg.sender].unlockTime, "Goal is locked");
 
         uint256 savedAmount = userGoal[msg.sender].savedAmount;
         userBalance[msg.sender] += savedAmount;
